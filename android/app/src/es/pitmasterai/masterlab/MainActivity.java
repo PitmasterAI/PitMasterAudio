@@ -2297,6 +2297,7 @@ public class MainActivity extends Activity implements View.OnClickListener, Seek
         int i4 = this.trabajandoSecundario ? this.indiceSecundario : -1;
         while (i < i2 && i < iArr.length) {
             int i5 = iArr[i];
+            i++;
             if (i5 != this.indiceActual && ((!z || i5 != this.indiceSolicitado) && i5 != i3 && i5 != i4)) {
                 Long l = this.cuarentena.get(Integer.valueOf(i5));
                 if (l != null) {
