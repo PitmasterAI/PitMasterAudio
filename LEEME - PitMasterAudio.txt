@@ -1,0 +1,44 @@
+PitMasterAudio — paquetes y código fuente
+==========================================
+
+Todo lo de la app, en un sitio. Versión 5.24.4.
+
+Android/
+  PitMasterAudio-5.24.4.apk   → instalar en el móvil (firmada, misma clave de siempre).
+  PitMasterAudio-5.24.4.aab   → para Google Play. Es la misma app, ofuscada con R8
+                                (37 clases renombradas; se conservan MainActivity,
+                                ServicioPrecalculado y VulkanNativo por el manifiesto
+                                y la librería nativa).
+
+Linux/
+  PitMasterAudio-x86_64.AppImage  → dar permiso de ejecución y doble clic. No instala.
+  pitmasteraudio_5.24.4_all.deb   → instalar con doble clic o "sudo dpkg -i".
+
+Windows/
+  PitMasterAudio-5.24.4-Portable.exe  → el recomendado: un solo archivo, NO instala.
+                                        La primera vez se descomprime en
+                                        %LOCALAPPDATA%\PitMasterAudio-5.24.4 y abre su
+                                        propia ventana (WebView2). Al cerrar la ventana
+                                        se para todo.
+  PitMasterAudio-5.24.4-Setup.exe     → instalador clásico (accesos directos y
+                                        desinstalador), para quien lo prefiera.
+  PitMasterAudio-5.24.4-Windows-portable.zip → la carpeta portable suelta (por si se
+                                        quiere copiar a un USB).
+
+Código fuente/
+  motor/        Motor de audio y panel (Python): motor.py, dsp.py, vk_compute.py,
+                gpuops.py, aceleracion.py, paralelo.py, presets.json, carpeta vk/
+                (shaders Vulkan) y app/ (panel web: app.py, audio_nativo.py,
+                audio_proceso.py, static/ y templates/).
+  empaquetado/  Scripts que generan los paquetes: build_deb.py, build_appimage.sh,
+                build_windows.py, build_apk.py, build_aab.py, build_portable.py,
+                iconos.py (+ iconos/), lanzador.c y ventana_win.cpp (lanzador y
+                ventana WebView2 de Windows), nsis/ (instaladores) y android/
+                (fuentes Java de la app).
+
+Notas
+  - El masterizado se entrega en el mismo formato, calidad y metadatos que el audio
+    subido (etiquetas y portada incluidas).
+  - Un solo trabajador de CPU y otro de GPU; cada uno reparte su trabajo en hilos.
+  - Si otro programa tiene la GPU ocupada, el panel trabaja en CPU en vez de esperar.
+  - Los ajustes ya calculados se quedan en RAM: cambiar entre ellos es instantáneo.
