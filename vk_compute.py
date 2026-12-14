@@ -515,6 +515,8 @@ class Vulkan:
             return self._ejecutar_bloque(shader, entradas, salida_bytes, push, grupos)
 
     def _ejecutar_bloque(self, shader, entradas, salida_bytes, push, grupos):
+
+        grupos = max(1, int(grupos))
         tuberia, layout, layout_desc, _buf, _mod = self._tuberia(shader, len(entradas) + 1,
                                                                  len(push))
         vk = self.vk
@@ -580,7 +582,11 @@ class Vulkan:
             vk.vkResetFences(self.dispositivo, 1, ctypes.byref(self.fence))
             if vk.vkQueueSubmit(self.cola, 1, ctypes.byref(enviar), self.fence) != VK_SUCCESS:
                 raise RuntimeError('vkQueueSubmit')
-            vk.vkWaitForFences(self.dispositivo, 1, ctypes.byref(self.fence), 1, 10 ** 10)
+            estado = vk.vkWaitForFences(self.dispositivo, 1, ctypes.byref(self.fence), 1,
+                                        10 ** 10)
+            if estado != VK_SUCCESS:
+
+                raise RuntimeError('vkWaitForFences %d' % estado)
 
             crudo = ctypes.string_at(salida[2], salida_bytes)
             return crudo
@@ -635,15 +641,20 @@ class Vulkan:
 _instancia = None
 _probado = False
 
+_CERROJO_MOTOR = threading.RLock()
+
 def motor():
     global _instancia, _probado
-    if not _probado:
-        _probado = True
-        try:
-            v = Vulkan()
-            _instancia = v if v.listo else None
-        except Exception:
-            _instancia = None
+    if _probado:
+        return _instancia
+    with _CERROJO_MOTOR:
+        if not _probado:
+            try:
+                v = Vulkan()
+                _instancia = v if v.listo else None
+            except Exception:
+                _instancia = None
+            _probado = True
     return _instancia
 
 def describe():

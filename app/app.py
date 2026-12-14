@@ -861,6 +861,7 @@ def _version_audio(sid, cual):
 
 _SONIDO = {}
 AUDIO_HIJO = {}
+_SONIDO_LOCK = threading.Lock()
 
 def _puerto_libre():
     import socket
@@ -908,10 +909,13 @@ def _arrancar_proceso_audio():
 def _motor_audio():
     if audio_nativo is None:
         return None
-    if 'motor' not in _SONIDO:
-        cliente = _arrancar_proceso_audio()
-        _SONIDO['motor'] = cliente if cliente is not None else audio_nativo.motor()
-    return _SONIDO['motor']
+    if 'motor' in _SONIDO:
+        return _SONIDO['motor']
+    with _SONIDO_LOCK:
+        if 'motor' not in _SONIDO:
+            cliente = _arrancar_proceso_audio()
+            _SONIDO['motor'] = cliente if cliente is not None else audio_nativo.motor()
+        return _SONIDO['motor']
 
 @app.route('/api/repro/estado')
 def api_repro_estado():

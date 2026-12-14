@@ -259,12 +259,21 @@ def _final(y, P, sr, verbose=False, loudness_mode=None, input_gain_db=None, ceil
     env_base = _envolvente(y, sr)
 
     lufs_y0 = dsp.measure_lufs(y, sr)
+    if not np.isfinite(lufs_y0):
+
+        return _limitar(y, sr, P, ceiling, env=env_base, escala=1.0)
     for _ in range(VUELTAS_SONORIDAD):
+        if not np.isfinite(gain_db) or abs(gain_db) > 60.0:
+            break
         cur = lufs_y0 + gain_db
         gain_db += (target - cur) * 0.9
+        if not np.isfinite(gain_db):
+            break
         yy = _limitar(y * (10 ** (gain_db / 20.0)), sr, P, ceiling,
                       env=env_base, escala=10 ** (gain_db / 20.0))
         got = dsp.measure_lufs(yy, sr)
+        if not np.isfinite(got):
+            break
         if verbose:
             print(f'  [gain {gain_db:+.2f} dB -> LUFS {got:.2f} (objetivo {target})]')
         _info.datos = {'lufs': got}
@@ -286,12 +295,22 @@ def read_audio(path):
 
 def write_audio(path, x, sr, bits=24):
     if path.lower().endswith(('.wav', '.flac')):
-        sf.write(path, np.clip(x, -1, 1), sr, subtype='PCM_24' if path.endswith('.wav') else 'PCM_24')
-    else:
-        import subprocess
-        tmp = open('/tmp/.bl_out.wav', 'wb')
-        sf.write(tmp.name, np.clip(x, -1, 1), sr, subtype='PCM_24')
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp.name, '-b:a', '320k', path], check=True)
+        sf.write(path, np.clip(x, -1, 1), sr, subtype='PCM_24')
+        return
+    import subprocess
+    import tempfile
+
+    fd, tmp = tempfile.mkstemp(suffix='.wav', prefix='.bl_out-')
+    os.close(fd)
+    try:
+        sf.write(tmp, np.clip(x, -1, 1), sr, subtype='PCM_24')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-b:a', '320k', path],
+                       check=True)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
 
 def main():
     ap = argparse.ArgumentParser(description='Masterizacion local estilo Referencia')

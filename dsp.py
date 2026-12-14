@@ -59,6 +59,22 @@ def _motor_gpu():
 from scipy import signal
 
 def _rbj(btype, sr, f0, gain_db=0.0, q=0.707):
+
+    try:
+        sr = float(sr)
+        f0 = float(f0)
+        gain_db = float(gain_db)
+        q = float(q)
+    except (TypeError, ValueError):
+        sr, f0, gain_db, q = 48000.0, 1000.0, 0.0, 0.707
+    if not np.isfinite(sr) or sr <= 0:
+        sr = 48000.0
+    if not (np.isfinite(f0) and np.isfinite(q) and np.isfinite(gain_db)):
+        ident = np.array([1.0, 0.0, 0.0])
+        return ident, ident.copy()
+    f0 = min(max(f0, 1.0), sr * 0.49)
+    if q < 1e-3:
+        q = 1e-3
     A = 10 ** (gain_db / 40.0)
     w0 = 2 * np.pi * f0 / sr
     cw, sw = np.cos(w0), np.sin(w0)
@@ -125,17 +141,25 @@ def _db(x):
     return 20 * np.log10(np.maximum(np.abs(x), 1e-9))
 
 def _slope_gain_db(level_db, threshold, ratio, knee):
+
+    try:
+        ratio = float(ratio)
+    except (TypeError, ValueError):
+        ratio = 1.0
+    if not np.isfinite(ratio) or abs(ratio) < 1e-6:
+        ratio = 1.0
+    pendiente = 1.0 / ratio - 1.0
     over = level_db - threshold
     if knee <= 0:
-        return np.minimum(0.0, over * (1.0 / ratio - 1.0))
+        return np.minimum(0.0, over * pendiente)
     g = np.zeros_like(level_db)
     lo, hi = threshold - knee / 2, threshold + knee / 2
     m1 = level_db < lo
     m2 = level_db > hi
     m3 = ~(m1 | m2)
     g[m1] = 0.0
-    g[m2] = over[m2] * (1.0 / ratio - 1.0)
-    g[m3] = ((1.0 / ratio - 1.0) * (level_db[m3] - lo) ** 2) / (2 * knee)
+    g[m2] = over[m2] * pendiente
+    g[m3] = (pendiente * (level_db[m3] - lo) ** 2) / (2 * knee)
     return g
 
 def _compress_gpu(x, sr, threshold, ratio, attack_ms, release_ms, knee_db,
@@ -192,7 +216,21 @@ def compress(x, sr, threshold=-20.0, ratio=2.0, attack_ms=20.0,
     return x * gain[:, None] if x.ndim > 1 else x * gain
 
 def _crossover(x, sr, f, kind='low'):
-    sos = signal.butter(2, f / (sr / 2), kind, output='sos')
+
+    try:
+        sr = float(sr)
+        f = float(f)
+    except (TypeError, ValueError):
+        sr, f = 48000.0, 250.0
+    if not np.isfinite(sr) or sr <= 0:
+        sr = 48000.0
+    nyq = sr / 2.0
+    if not np.isfinite(f):
+        f = 250.0
+    f = min(max(f, 1.0), nyq * 0.98)
+    sos = signal.butter(2, f / nyq, kind, output='sos')
+    if x.shape[0] <= 3 * (2 * len(sos) + 1):
+        return signal.sosfilt(sos, x, axis=0)
     return signal.sosfiltfilt(sos, x, axis=0)
 
 def compress_multiband(x, sr, cross=250.0, settings=None):
@@ -570,7 +608,8 @@ def measure_lufs(x, sr):
     if muestras < tg or canales > 5:
         return meter.integrated_loudness(datos)
 
-    filtrado = datos.copy()
+    original = datos
+    filtrado = np.empty_like(datos)
     etapas = list(meter._filters.values())
     contexto = int(sr)
     try:
@@ -581,10 +620,10 @@ def measure_lufs(x, sr):
 
     def _filtrar_trozo(canal, ini, fin):
         desde = max(0, ini - contexto)
+        trozo = original[desde:fin, canal].copy()
         for etapa in etapas:
-            trozo = filtrado[desde:fin, canal]
-            salida = etapa.apply_filter(trozo)
-            filtrado[ini:fin, canal] = salida[ini - desde:]
+            trozo = etapa.apply_filter(trozo)
+        filtrado[ini:fin, canal] = trozo[ini - desde:]
 
     if muestras > 4 * contexto and hilos_total > 1:
         tareas = max(1, hilos_total // max(1, canales))

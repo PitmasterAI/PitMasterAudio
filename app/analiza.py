@@ -53,10 +53,24 @@ def descripcion(clave):
     return ''
 
 def _energia_banda(x, sr, centro):
-    sos_bajo = signal.butter(2, min(centro * 1.4, sr / 2 * 0.9) / (sr / 2), 'low', output='sos')
-    sos_alto = signal.butter(2, max(centro * 0.7, 20) / (sr / 2), 'high', output='sos')
-    y = signal.sosfiltfilt(sos_bajo, x, axis=0)
-    y = signal.sosfiltfilt(sos_alto, y, axis=0)
+    try:
+        sr = float(sr)
+    except (TypeError, ValueError):
+        sr = 48000.0
+    if not np.isfinite(sr) or sr < 100:
+        return 0.0
+    nyq = sr / 2.0
+
+    bajo = min(max(float(centro) * 1.4, 1.0), nyq * 0.9)
+    alto = min(max(float(centro) * 0.7, 20.0), bajo * 0.9)
+    sos_bajo = signal.butter(2, bajo / nyq, 'low', output='sos')
+    sos_alto = signal.butter(2, alto / nyq, 'high', output='sos')
+    if x.shape[0] <= 3 * (2 * len(sos_bajo) + 1):
+
+        y = signal.sosfilt(sos_alto, signal.sosfilt(sos_bajo, x, axis=0), axis=0)
+    else:
+        y = signal.sosfiltfilt(sos_bajo, x, axis=0)
+        y = signal.sosfiltfilt(sos_alto, y, axis=0)
     return float(np.mean(y ** 2))
 
 def analizar(x, sr):
